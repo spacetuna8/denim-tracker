@@ -1,5 +1,11 @@
 # Changelog
 
+## denim-v45 — 2026-12-14
+
+Added
+- Pair status: edit a pair to mark it Wearing, Retired or Sold. Retired and sold pairs leave the Rack (a link below the list opens the Ledger) but keep all their history in the Ledger, the calendar and the totals, tagged Retired / Sold. They never show as wash due.
+- Stored as an optional `status` field (`"retired"` or `"sold"`). Pairs you're wearing have no field, so existing data and older backups import exactly as before.
+
 ## denim-v44 — 2026-12-14
 
 Fixes
