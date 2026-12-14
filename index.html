@@ -398,11 +398,22 @@ function openPDB() {
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error('blocked'));
   });
 }
-function ptx(mode, fn) {
+function tx(mode, fn) {
   return new Promise((res, rej) => {
     const t = pdb.transaction(PSTORE, mode); fn(t.objectStore(PSTORE));
     t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
   });
+}
+// iOS can drop the IndexedDB connection while the app sits in the background ("InvalidStateError").
+// Every photo read and write reopens the store once and retries. A transaction is all-or-nothing, so a retry never writes twice.
+async function ptx(mode, fn) {
+  try { return await tx(mode, fn); }
+  catch (e) {
+    if (!pdb) throw e;
+    try { pdb.close(); } catch (e2) {}
+    pdb = await openPDB();
+    return tx(mode, fn);
+  }
 }
 const putPhotos = entries => ptx('readwrite', s => entries.forEach(([k, v]) => s.put(v, k)));
 const delPhotos = keys => ptx('readwrite', s => keys.forEach(k => s.delete(k)));
@@ -996,7 +1007,7 @@ async function handlePhoto(input) {
     const snap = clone(j), d = today(), key = pkey(j.id, d);
     let entry = null, stored = false; const prevSrc = PHOTOS.get(key);
     // N8: if the photo store is full, stop here instead of putting a large image into localStorage (that would block daily logging).
-    if (pdb) { try { await putPhotos([[key, img]]); PHOTOS.set(key, img); entry = { date: d }; stored = true; } catch (e) { return toast('Photo storage is full · export a backup, then remove old photos', null, 4500); } }
+    if (pdb) { try { await putPhotos([[key, img]]); PHOTOS.set(key, img); entry = { date: d }; stored = true; } catch (e) { return toast(e && e.name === 'QuotaExceededError' ? 'Photo storage is full · export a backup, then remove old photos' : 'Could not save the photo · try again', null, 4500); } }
     if (!entry) { try { entry = { date: d, src: await asDataURL(img) }; } catch (e) { return toast('Could not read that image'); } }
     const replaced = j.photos.some(p => p.date === d);
     j.photos = [...j.photos.filter(p => p.date !== d), entry].sort((a, b) => a.date.localeCompare(b.date));
