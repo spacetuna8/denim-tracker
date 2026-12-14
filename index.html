@@ -260,6 +260,8 @@ const LS_BACKUP = 'denim_tracker_v1_backup_pre_selvedge';
 const LS_BACKUP_DONE = LS_BACKUP + '_written';
 // K10: exact copy of the stored data from just before the last import replaced it.
 const LS_BEFORE_IMPORT = 'denim_tracker_v1_before_import';
+// Saved data that could not be read is moved here (same key as before), so the next save can't destroy it.
+const LS_UNREADABLE = LS_KEY + '_unreadable';
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const IMG_RE = /^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+/]+=*$/i;
@@ -347,7 +349,7 @@ function load() {
   } catch (e) {}
   let data = null;
   try { data = JSON.parse(raw || '{"jeans":[]}'); LOAD_OK = raw !== null; }
-  catch (e) { try { localStorage.setItem(LS_KEY + '_unreadable', raw); } catch (e2) {} } // keep it so the next save can't destroy it
+  catch (e) { try { localStorage.setItem(LS_UNREADABLE, raw); } catch (e2) {} } // keep it so the next save can't destroy it
   const arr = Array.isArray(data) ? data : data && Array.isArray(data.jeans) ? data.jeans : [];
   DB = { ...(data && !Array.isArray(data) ? data : {}), jeans: arr.map(p => normalize(p)).filter(Boolean) };
   const seen = new Set(); DB.jeans.forEach(j => { if (seen.has(j.id)) j.id = uid(); seen.add(j.id); });
@@ -476,22 +478,28 @@ async function migratePhotos(persist = true) {
   if (persist) save();
 }
 // D4: image keys the pre-import copy points to. null if that copy can't be read, and then nothing is cleaned up.
+// Also covers the one-time pre-update copy, so no copy of your data kept on this phone ever loses its images.
 function protectedKeys() {
   const s = new Set();
   try {
-    const d = JSON.parse(localStorage.getItem(LS_BEFORE_IMPORT) || 'null'), arr = Array.isArray(d) ? d : d && Array.isArray(d.jeans) ? d.jeans : [];
-    arr.forEach(j => j && Array.isArray(j.photos) && j.photos.forEach(p => p && s.add(pkey(j.id, p.date))));
+    [LS_BEFORE_IMPORT, LS_BACKUP].forEach(key => {
+      const d = JSON.parse(localStorage.getItem(key) || 'null'), arr = Array.isArray(d) ? d : d && Array.isArray(d.jeans) ? d.jeans : [];
+      arr.forEach(j => j && Array.isArray(j.photos) && j.photos.forEach(p => p && s.add(pkey(j.id, p.date))));
+    });
   } catch (e) { return null; }
   return s;
 }
-// Images whose photo was removed from a pair that still exists are removed on the next launch, so Undo keeps working during a session.
-// N1: an image whose pair id is unknown (unreadable or lost data) is never deleted here.
-// D4: images the pre-import copy points to stay until the next import replaces that copy.
+// Runs at launch, only after the saved data was read cleanly. Images no pair points to any more are removed; this happens
+// after Undo is gone, so Undo keeps working during a session. That covers removed photos, and pairs that were deleted
+// (when the app closed before their Undo ran out) or replaced by an import.
+// Images of unknown pairs are kept while unreadable saved data is on this phone: they may belong to it.
+// Images that the pre-import copy or the pre-update copy point to are always kept.
 function gcPhotos() {
   const prot = protectedKeys(); if (!prot) return;
+  let unreadable = true; try { unreadable = localStorage.getItem(LS_UNREADABLE) !== null; } catch (e) {}
   const known = new Set(DB.jeans.map(j => j.id)), live = new Set(prot);
   DB.jeans.forEach(j => j.photos.forEach(p => live.add(pkey(j.id, p.date))));
-  const dead = [...PHOTOS.keys()].filter(k => !live.has(baseKey(k)) && known.has(String(k).split('|')[0]));
+  const dead = [...PHOTOS.keys()].filter(k => !live.has(baseKey(k)) && (!unreadable || known.has(String(k).split('|')[0])));
   if (dead.length) delPhotos(dead).then(() => dead.forEach(k => PHOTOS.delete(k))).catch(() => {});
 }
 // D2: a deleted pair's images are removed once its Undo is no longer possible (unless the pair is back or the pre-import copy needs them).
