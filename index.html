@@ -264,6 +264,9 @@ const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const IMG_RE = /^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+/]+=*$/i;
 const WASH_AT = 15;
+// Optional pair status. No status (the field is absent) means you're wearing it, so existing data and backups need no change.
+const STATUSES = ['retired', 'sold'], STATUS_NAME = { '': 'Wearing', retired: 'Retired', sold: 'Sold' };
+const isActive = j => !j.status;
 const DAY = 86400000, HISTORY_DAYS = 365;
 
 let DB = { jeans: [] }, CUR = { view: 'col', id: null }, PREV = 'col', FS = { editId: null };
@@ -326,7 +329,8 @@ function normalize(p, rep = null) {
     brand: String(p.brand ?? '').trim() || 'Unknown brand', model: String(p.model ?? '').trim() || 'Unnamed pair',
     purchaseDate: typeof p.purchaseDate === 'string' && ISO_RE.test(p.purchaseDate) ? p.purchaseDate : '',
     price: Number.isFinite(price) && price > 0 ? price : null, wears: dates(p.wears), washes: dates(p.washes), photos,
-    ci: Number.isInteger(p.ci) && p.ci >= 0 && p.ci < 10000 ? p.ci : undefined };
+    ci: Number.isInteger(p.ci) && p.ci >= 0 && p.ci < 10000 ? p.ci : undefined,
+    status: STATUSES.includes(p.status) ? p.status : undefined };
 }
 // Each pair stores its own look number (ci) so its calendar colour never changes, in any month or year.
 // Missing or duplicate numbers get the lowest look no other pair uses. First run assigns by total wears,
@@ -526,7 +530,7 @@ function stats(j) {
   for (let k = 13; k >= 0; k--) { const d = shift(t, -k); if (W.has(d)) worn14++; strip.push(cell(W.has(d), A.has(d), false, k === 0)); }
   return { W, A, lastWear, lastWash, since, streak, strip, worn14, total: ws.length, washes: wa.length,
     wpw: wa.length ? Math.round(ws.length / wa.length) : '—', wornToday: W.has(t), washedToday: A.has(t),
-    due: since >= WASH_AT,
+    due: since >= WASH_AT && isActive(j),
     wornLabel: !lastWear ? 'Never worn' : lw <= 0 ? 'Worn today' : lw === 1 ? 'Worn yesterday' : `Worn ${lw} days ago`,
     washLabel: dw === null ? 'Never washed' : dw <= 0 ? 'Washed today' : dw === 1 ? 'Washed yesterday' : `Washed ${dw} days ago`,
     badge: lastWash ? since + ' since wash' : 'Unwashed',
@@ -616,7 +620,7 @@ function wearBtn(j, s) {
 function washBtn(j, s) {
   return `<button class="btn wash ${s.washedToday ? 'on' : ''}" aria-pressed="${s.washedToday}" aria-label="Washed today: ${esc(j.brand + ' ' + j.model)}" onclick="event.stopPropagation();toggleToday('${j.id}','washes')"><i class="${s.washedToday ? 'ph-fill ph-drop' : 'ph ph-drop'}" aria-hidden="true"></i>${s.washedToday ? 'Washed' : 'Wash'}</button>`;
 }
-const openAttrs = (j, s) => `role="button" tabindex="0" aria-label="Open ${esc(j.brand + ' ' + j.model)}, ${plural(s.total, 'wear')}" onclick="go('detail','${j.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();go('detail','${j.id}')}"`;
+const openAttrs = (j, s) => `role="button" tabindex="0" aria-label="Open ${esc(j.brand + ' ' + j.model)}, ${isActive(j) ? '' : STATUS_NAME[j.status] + ', '}${plural(s.total, 'wear')}" onclick="go('detail','${j.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();go('detail','${j.id}')}"`;
 
 function renderRack() {
   const n = DB.jeans.length, totalW = DB.jeans.reduce((a, j) => a + j.wears.length, 0);
@@ -647,6 +651,7 @@ function renderRack() {
 function renderDetail() {
   const j = findJ(CUR.id); if (!j) { CUR = { view: 'col', id: null }; return renderRack(); }
   const s = S[j.id], meta = [], photos = j.photos, wearsAt = d => j.wears.filter(x => x <= d).length;
+  if (!isActive(j)) meta.push(STATUS_NAME[j.status]);
   if (j.purchaseDate) meta.push('Bought ' + fmt(j.purchaseDate));
   if (j.price) meta.push(money(j.price));
   if (s.cpw) meta.push(money(s.cpw) + ' per wear');
@@ -710,7 +715,7 @@ function renderLedger() {
       const s = S[j.id], sinceAct = ovSort === 'since', washAct = ovSort === 'mostwashed';
       const [n, unit, due] = sinceAct ? [s.since, 'since wash', s.due] : washAct ? [s.washes, word(s.washes, 'wash', 'washes'), false] : [s.total, word(s.total, 'wear'), false];
       return `<div class="lrow" ${openAttrs(j, s)}>
-      <div class="lmain"><div class="grow"><div class="brand">${esc(j.brand)}</div><div class="model">${esc(j.model)}</div></div><div class="n ${due ? 'due' : ''}"><b>${n}</b><span>${unit}</span></div></div>
+      <div class="lmain"><div class="grow"><div class="brand">${esc(j.brand)}${isActive(j) ? '' : ` <span class="badge">${STATUS_NAME[j.status]}</span>`}</div><div class="model">${esc(j.model)}</div></div><div class="n ${due ? 'due' : ''}"><b>${n}</b><span>${unit}</span></div></div>
       <div class="facts">${sinceAct || washAct ? `<span><b>${s.total}</b> ${word(s.total, 'wear')}</span>` : ''}${washAct ? '' : `<span><b>${s.washes}</b> ${word(s.washes, 'wash', 'washes')}</span>`}<span><b>${s.wpw}</b> per wash</span>${sinceAct ? '' : `<span class="sw ${s.due ? 'due' : ''}"><b>${s.since}</b> since wash${s.due ? ' · due' : ''}</span>`}</div>
     </div>`; }).join('')}
     <h2 class="sec mt"><span class="l">Data &amp; backup</span></h2>
@@ -847,6 +852,17 @@ function pickLook(k) {
   document.querySelectorAll('.look').forEach(b => { const on = +b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
   const hint = document.getElementById('lookHint'); if (hint) hint.innerHTML = lookHint(FS.editId ? findJ(FS.editId) : null);
 }
+// Updates in place (like the colour picker) so typed form values aren't lost to a re-render.
+function statusPicker(j) {
+  if (FS.status === undefined) FS.status = j.status || '';
+  return `<h2 class="sec mt"><span class="l">Status</span></h2>
+    <div class="seg" role="radiogroup" aria-label="Status">${['', ...STATUSES].map(v => `<button type="button" role="radio" data-st="${v}" data-f="st-${v || 'wearing'}" class="${FS.status === v ? 'on' : ''}" aria-checked="${FS.status === v}" onclick="pickStatus('${v}')">${STATUS_NAME[v]}</button>`).join('')}</div>
+    <p class="help" style="margin-top:var(--s-sm)">Retired and sold pairs leave the Rack. They stay in the Ledger and the calendar, with all their history.</p>`;
+}
+function pickStatus(v) {
+  FS.status = v;
+  document.querySelectorAll('[data-st]').forEach(b => { const on = b.dataset.st === v; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+}
 function renderForm() {
   const j = FS.editId ? findJ(FS.editId) : null, t = today();
   const f = (id, label, type, ph, val, extra = '') => `<label class="field">${label}<input type="${type}" id="${id}" placeholder="${ph}" value="${esc(val)}" ${extra}></label>`;
@@ -860,6 +876,7 @@ function renderForm() {
       ${f('fDate', 'Purchase date', 'date', '', j?.purchaseDate || '', `max="${t}"`)}
       ${f('fPrice', `Price (${currency})`, 'text', 'e.g. 320,50', j?.price ? String(j.price).replace('.', ',') : '', 'inputmode="decimal" autocomplete="off" maxlength="16" enterkeyhint="done"')}
     </div>
+    ${j ? statusPicker(j) : ''}
     ${lookPicker(j)}
     ${j ? '' : `<h2 class="sec mt"><span class="l">Backfill history · optional</span></h2>
       <p class="help">Dates spread evenly from the purchase date (or 12 months ago) to yesterday. Max one entry per day.</p>
@@ -1027,6 +1044,7 @@ async function saveForm() {
     const snap = clone(j);
     // Editing never touches wear or wash dates.
     Object.assign(j, { brand, model, purchaseDate: date || '', price: price || null });
+    if (STATUSES.includes(FS.status)) j.status = FS.status; else delete j.status; // no field at all for "Wearing", as in older data
     const o = FS.ci !== j.ci % NLOOK ? lookOwner(FS.ci, j) : null, oPrev = o?.ci, oSnap = o ? clone(o) : null;
     if (FS.ci !== j.ci % NLOOK) { if (o) o.ci = j.ci; j.ci = FS.ci; }
     if (!save()) { if (o) o.ci = oPrev; return rollback(snap); }
