@@ -3,6 +3,7 @@
 ## denim-v44 — 2026-12-14
 
 Fixes
+- Service worker: on update it now deletes only its own old caches (`denim-…`). Before, it also deleted GymTracker's offline copy, which shares cache storage on spacetuna8.github.io, so GymTracker could fail to open without signal.
 - Photos of deleted pairs, or of pairs replaced by an import, no longer stay in storage for good. They are removed at launch, except while unreadable saved data is on the phone, and never if a kept copy of your data (pre-import or pre-update) still points to them.
 - If the saved data can't be read, the app now says so instead of showing an empty rack. Ledger › Data & backup can export the unreadable copy as a text file, or remove it.
 - Editing a pair asks before saving a purchase date that is after the first logged wear or wash.
