@@ -254,9 +254,9 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 // Same storage key and {jeans:[…]} shape as the previous app, so existing data loads as-is.
 const LS_KEY = 'denim_tracker_v1';
 const LS_BACKUP = 'denim_tracker_v1_backup_pre_selvedge';
-// N2: marks that the one-time copy above was written, so it is never refilled with newer data.
+// Marks that the one-time copy above was written, so it is never refilled with newer data.
 const LS_BACKUP_DONE = LS_BACKUP + '_written';
-// K10: exact copy of the stored data from just before the last import replaced it.
+// Exact copy of the stored data from just before the last import replaced it.
 const LS_BEFORE_IMPORT = 'denim_tracker_v1_before_import';
 // Saved data that could not be read is moved here (same key as before), so the next save can't destroy it.
 const LS_UNREADABLE = LS_KEY + '_unreadable';
@@ -317,7 +317,7 @@ function normalize(p, rep = null) {
   // A photo either carries its image inline (old data, imports) or only a date, with the image in IndexedDB.
   const list = Array.isArray(p.photos) ? p.photos.filter(x => x && ISO_RE.test(x.date || '') && okDate(x.date) && (x.src === undefined || (typeof x.src === 'string' && IMG_RE.test(x.src)))).map(x => x.src ? { date: x.date, src: x.src } : { date: x.date }) : [];
   if (rep && Array.isArray(p.photos)) rep.photos += p.photos.length - list.length;
-  // N3: one photo per day. The last entry for a date wins, so no entry is left pointing at an image that was overwritten.
+  // One photo per day. The last entry for a date wins, so no entry is left pointing at an image that was overwritten.
   const byDate = new Map(); list.forEach(x => byDate.set(x.date, x));
   if (rep) rep.dupes += list.length - byDate.size;
   const photos = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -340,7 +340,7 @@ function load() {
   let raw = null;
   try { raw = localStorage.getItem(LS_KEY); } catch (e) {}
   // One-time untouched copy of the old data before this version ever writes.
-  // N2: written once, ever. If it was later removed to free space, it is not refilled with newer data.
+  // Written once, ever. If it was later removed to free space, it is not refilled with newer data.
   try {
     if (localStorage.getItem(LS_BACKUP)) { if (!localStorage.getItem(LS_BACKUP_DONE)) localStorage.setItem(LS_BACKUP_DONE, '1'); }
     else if (raw && !localStorage.getItem(LS_BACKUP_DONE)) { localStorage.setItem(LS_BACKUP, raw); localStorage.setItem(LS_BACKUP_DONE, '1'); }
@@ -363,7 +363,7 @@ function save() {
   try { localStorage.setItem(LS_KEY, data); return true; }
   catch (e) {
     // Out of space: free the one-time pre-update backup and retry once.
-    // N9: say so (after the action's own toast and its Undo window), instead of removing it silently.
+    // Say so (after the action's own toast and its Undo window), instead of removing it silently.
     try { if (localStorage.getItem(LS_BACKUP)) { localStorage.removeItem(LS_BACKUP); localStorage.setItem(LS_KEY, data); setTimeout(() => toast('Storage was full · removed the old pre-update backup', null, 4000), 5000); return true; } } catch (e2) {}
     toast('Storage full — export your data now', null, 4000); return false;
   }
@@ -475,8 +475,8 @@ async function migratePhotos(persist = true) {
   DB.jeans.forEach(j => j.photos.forEach(p => { if (done.has(pkey(j.id, p.date))) delete p.src; }));
   if (persist) save();
 }
-// D4: image keys the pre-import copy points to. null if that copy can't be read, and then nothing is cleaned up.
-// Also covers the one-time pre-update copy, so no copy of your data kept on this phone ever loses its images.
+// Image keys that the pre-import copy and the one-time pre-update copy point to, so no copy of your data kept on this
+// phone ever loses its images. null if a copy can't be read, and then nothing is cleaned up.
 function protectedKeys() {
   const s = new Set();
   try {
@@ -500,7 +500,7 @@ function gcPhotos() {
   const dead = [...PHOTOS.keys()].filter(k => !live.has(baseKey(k)) && (!unreadable || known.has(String(k).split('|')[0])));
   if (dead.length) delPhotos(dead).then(() => dead.forEach(k => PHOTOS.delete(k))).catch(() => {});
 }
-// D2: a deleted pair's images are removed once its Undo is no longer possible (unless the pair is back or the pre-import copy needs them).
+// A deleted pair's images are removed once its Undo is no longer possible (unless the pair is back or the pre-import copy needs them).
 function dropPhotosOf(id) {
   if (!pdb || findJ(id)) return;
   const prot = protectedKeys(); if (!prot) return;
@@ -849,7 +849,7 @@ function pickLook(k) {
 function renderForm() {
   const j = FS.editId ? findJ(FS.editId) : null, t = today();
   const f = (id, label, type, ph, val, extra = '') => `<label class="field">${label}<input type="${type}" id="${id}" placeholder="${ph}" value="${esc(val)}" ${extra}></label>`;
-  // K1: no "wears since last wash" count here any more. It rewrote real wear dates; use "Log another day" / "Remove last wear".
+  // No "wears since last wash" count here any more. It rewrote real wear dates; use "Log another day" / "Remove last wear".
   return `<button class="back" onclick="goBack()"><i class="ph ph-caret-left" aria-hidden="true"></i>CANCEL</button>
     <h1 class="h1 sm" tabindex="-1" style="margin:var(--s-sm) 0 var(--s-2xl)">${j ? 'Edit pair' : 'Add a pair'}</h1>
     <form onsubmit="event.preventDefault();saveForm()" novalidate>
@@ -985,7 +985,7 @@ async function delJeans(id) {
   if (!await showConfirm('Delete this pair and its photos?', 'Delete')) return;
   const prev = DB.jeans, snap = findJ(id); DB.jeans = DB.jeans.filter(x => x.id !== id);
   if (!save()) { DB.jeans = prev; return; }
-  // D2: Undo puts the pair back; its photos are only deleted once Undo is no longer possible.
+  // Undo puts the pair back; its photos are only deleted once Undo is no longer possible.
   toast('Deleted', snap ? () => restore(snap) : null, 4500, 'UNDO', () => dropPhotosOf(id)); delete scrollPos.col; go(PREV);
 }
 
@@ -997,7 +997,7 @@ function genDates(count, from, to) {
   return Array.from({ length: n }, (_, i) => shift(from, Math.round(i * (span - 1) / (n - 1))));
 }
 
-// K2: Swiss input: "320,50", "320.50", "1'200", "1’200.50", "CHF 320", "320 CHF", "320.–". Blank → null (no price).
+// Swiss input: "320,50", "320.50", "1'200", "1’200.50", "CHF 320", "320 CHF", "320.–". Blank → null (no price).
 // Anything else → NaN, so the form refuses to save and an existing price is never cleared by a typo.
 function parsePrice(raw) {
   raw = String(raw ?? '').trim();
@@ -1011,7 +1011,7 @@ async function saveForm() {
   if (!brand || !model) { document.getElementById(brand ? 'fModel' : 'fBrand')?.focus(); return toast('Brand and model are required'); }
   if (date && !ISO_RE.test(date)) return toast('Purchase date is invalid');
   if (date && date > t) return toast("Purchase date can't be in the future");
-  // K2: accept the Swiss comma ("320,50") as well as "320.50" and "1'250". Anything else stops the save; an existing price is never cleared by it.
+  // Accept the Swiss comma ("320,50") as well as "320.50" and "1'250". Anything else stops the save; an existing price is never cleared by it.
   const price = parsePrice(priceRaw);
   if (Number.isNaN(price)) { document.getElementById('fPrice')?.focus(); return toast('Price not recognised · use e.g. 320,50'); }
   const int = id => { const v = String(val(id)).trim(); if (v === '') return null; const n = parseInt(v, 10); return Number.isFinite(n) ? n : NaN; };
@@ -1019,12 +1019,12 @@ async function saveForm() {
   if (FS.editId) {
     const j = findJ(FS.editId); if (!j) return go('col');
     const snap = clone(j);
-    // K1: editing never touches wear or wash dates.
+    // Editing never touches wear or wash dates.
     Object.assign(j, { brand, model, purchaseDate: date || '', price: price || null });
     const o = FS.ci !== j.ci % NLOOK ? lookOwner(FS.ci, j) : null, oPrev = o?.ci, oSnap = o ? clone(o) : null;
     if (FS.ci !== j.ci % NLOOK) { if (o) o.ci = j.ci; j.ci = FS.ci; }
     if (!save()) { if (o) o.ci = oPrev; return rollback(snap); }
-    // K1: Undo on "Saved" (both pairs if colours were swapped).
+    // Undo on "Saved" (both pairs if colours were swapped).
     toast('Saved', () => restore(oSnap ? [snap, oSnap] : snap)); return go('detail', j.id);
   }
   const nW = int('bfWears') ?? 0, nA = int('bfWashes') ?? 0, nS = int('bfSince') ?? 0;
@@ -1034,7 +1034,7 @@ async function saveForm() {
   const from = date || shift(t, -HISTORY_DAYS), yest = shift(t, -1);
   let washes, wears;
   if (nA > 0 && nS > 0) {
-    // N7: the last backfilled wash is never later than yesterday (backfill never logs today).
+    // The last backfilled wash is never later than yesterday (backfill never logs today).
     let mid = shift(from, Math.floor(between(from, t) / 2)); if (mid > yest) mid = yest;
     washes = genDates(nA, from, mid); const lw = washes.at(-1) || mid;
     wears = [...genDates(nW - nS, from, shift(lw, -1)), ...genDates(nS, shift(lw, 1), yest)];
@@ -1071,15 +1071,15 @@ async function handlePhoto(input) {
   const file = input.files[0]; input.value = '';
   const j = findJ(CUR.id); if (!file || !j) return;
   if (!/^image\//.test(file.type) && !/\.(heic|heif|jpe?g|png|webp)$/i.test(file.name)) return toast('Choose an image file');
-  BUSY++; // K7: an update reload waits until the photo is stored and saved
+  BUSY++; // An update reload waits until the photo is stored and saved
   try {
-    // K8: replacing today's photo is confirmed first and can be undone.
+    // Replacing today's photo is confirmed first and can be undone.
     if (j.photos.some(p => p.date === today()) && !await showConfirm(`Replace today's photo of ${j.model}? One photo per day.`, 'Replace')) return;
     // With IndexedDB there is room for sharper photos; the localStorage fallback keeps them small.
     let img; try { img = pdb ? await resizeImage(file, 1440, 0.82, true) : await resizeImage(file); } catch (e) { return toast('Could not read that image'); }
     const snap = clone(j), d = today(), key = pkey(j.id, d);
     let entry = null, stored = false; const prevSrc = PHOTOS.get(key);
-    // N8: if the photo store is full, stop here instead of putting a large image into localStorage (that would block daily logging).
+    // If the photo store is full, stop here instead of putting a large image into localStorage (that would block daily logging).
     if (pdb) { try { await putPhotos([[key, img]]); PHOTOS.set(key, img); entry = { date: d }; stored = true; } catch (e) { return toast(e && e.name === 'QuotaExceededError' ? 'Photo storage is full · export a backup, then remove old photos' : 'Could not save the photo · try again', null, 4500); } }
     if (!entry) { try { entry = { date: d, src: await asDataURL(img) }; } catch (e) { return toast('Could not read that image'); } }
     const replaced = j.photos.some(p => p.date === d);
@@ -1091,7 +1091,7 @@ async function handlePhoto(input) {
     }
     render();
     if (!replaced) return toast('Photo added');
-    // K8: Undo writes the previous image back before restoring the entry.
+    // Undo writes the previous image back before restoring the entry.
     toast('Photo replaced', async () => {
       if (stored) { try { if (prevSrc) { await putPhotos([[key, prevSrc]]); PHOTOS.set(key, prevSrc); } else { await delPhotos([key]); PHOTOS.delete(key); } } catch (e) { return toast('Could not undo'); } }
       restore(snap);
@@ -1156,7 +1156,7 @@ async function checkStorage() {
   } catch (e) {}
 }
 // Backups always embed the images, so they restore on any device.
-// K4: same JSON as before ({...DB, jeans:[{...pair, photos:[{date,src}]}]}, now without indentation), built one photo at a time
+// Same JSON as before ({...DB, jeans:[{...pair, photos:[{date,src}]}]}, now without indentation), built one photo at a time
 // as Blob parts, so the whole backup never sits in memory as one huge string.
 async function exportBlob() {
   const TOK = '@@photos-' + uid() + '@@', TOKQ = JSON.stringify(TOK), parts = [], { jeans, ...rest } = DB, head = JSON.stringify(rest);
@@ -1175,12 +1175,12 @@ async function exportBlob() {
   return new Blob(parts, { type: 'application/json' });
 }
 async function exportJSON() {
-  // N4: a backup never silently lacks photos. Wait until they are loaded; any photo without an image is confirmed first.
+  // A backup never silently lacks photos. Wait until they are loaded; any photo without an image is confirmed first.
   if (!PHOTOS_READY) return toast('Photos are still loading · try again in a moment');
   const total = DB.jeans.reduce((a, j) => a + j.photos.length, 0), missing = DB.jeans.reduce((a, j) => a + j.photos.filter(p => !photoData(j, p)).length, 0);
   // If the photo store can't be opened, the dates can still be backed up: ask instead of blocking.
   if (missing && !await showConfirm(pdb ? `${missing} of ${plural(total, 'photo')} have no image on this phone and can't be included. Export without them?` : `Photo storage can't be opened right now, so ${missing} of ${plural(total, 'photo')} can't be included. Export your pairs, wears and washes without them?`, 'Export')) return;
-  BUSY++; // K7
+  BUSY++; // An update reload waits until the export is finished
   try {
     const msg = missing ? `JSON exported · ${plural(missing, 'photo')} without image` : 'JSON exported';
     await deliver('denim-tracker-backup-' + today() + '.json', await exportBlob(), 'application/json', () => {
@@ -1201,17 +1201,17 @@ function exportCSV() {
 }
 function handleImport(input) {
   const file = input.files[0]; input.value = ''; if (!file) return;
-  file.text().then(async txt => { BUSY++; try { // K7: an update reload waits until the import is finished
+  file.text().then(async txt => { BUSY++; try { // An update reload waits until the import is finished
     let data; try { data = JSON.parse(txt); } catch (e) { return toast('Not a valid JSON file'); }
     const arr = Array.isArray(data) ? data : data && Array.isArray(data.jeans) ? data.jeans : null;
     if (!arr) return toast('No pairs found in file');
-    // N6/D5: strict checks for imports only; everything skipped is counted and reported.
+    // Strict checks for imports only; everything skipped is counted and reported.
     const rep = { pairs: 0, dates: 0, photos: 0, dupes: 0 }, jeans = arr.map(p => normalize(p, rep)).filter(Boolean);
     if (!jeans.length) return toast('No valid pairs found in file');
     const seen = new Set(); jeans.forEach(j => { if (seen.has(j.id)) j.id = uid(); seen.add(j.id); });
     const skipped = [rep.dates && plural(rep.dates, 'invalid or future date'), rep.photos && plural(rep.photos, 'invalid photo'), rep.dupes && plural(rep.dupes, 'duplicate photo'), rep.pairs && plural(rep.pairs, 'invalid pair')].filter(Boolean).join(', ');
     if (DB.jeans.length && !await showConfirm(`Replace your ${plural(DB.jeans.length, 'pair')} with ${plural(jeans.length, 'pair')} from this backup?${skipped ? ` Skipped from the file: ${skipped}.` : ''} A copy of your current data is kept on this phone.`, 'Replace')) return;
-    // K10/D4: keep an exact copy of the current data first. No room for it: no import.
+    // Keep an exact copy of the current data first. No room for it: no import.
     if (DB.jeans.length) { try { localStorage.setItem(LS_BEFORE_IMPORT, localStorage.getItem(LS_KEY) ?? JSON.stringify(DB)); } catch (e) { return toast('No room to keep a copy of your current data · export a backup first', null, 4500); } }
     const prev = DB; DB = { ...(Array.isArray(data) ? {} : data), jeans }; ensureColors();
     const keys = []; jeans.forEach(j => j.photos.forEach(p => { if (p.src) keys.push(pkey(j.id, p.date)); }));
@@ -1237,7 +1237,7 @@ function handleImport(input) {
 if ('serviceWorker' in navigator) {
   // Reload once when a new version takes over, so the update shows without a second launch.
   const hadController = !!navigator.serviceWorker.controller; let reloaded = false;
-  // K7: also wait while a photo, import or export is in progress, a confirm or the photo viewer is open, or an Undo is still possible.
+  // Also wait while a photo, import or export is in progress, a confirm or the photo viewer is open, or an Undo is still possible.
   const reloadWhenSafe = () => { if (reloaded) return; if (CUR.view === 'form' || BUSY > 0 || UNDO || document.querySelector('#modal.open, #viewer.open')) return setTimeout(reloadWhenSafe, 2000); reloaded = true; location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reloadWhenSafe(); });
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
@@ -1245,7 +1245,7 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
   navigator.serviceWorker.ready.then(readVersion).catch(() => {});
 }
-// K6: the version label is the service worker's cache name, so it always matches CACHE in sw.js.
+// The version label is the service worker's cache name, so it always matches CACHE in sw.js.
 function readVersion() {
   try {
     caches.keys().then(ks => {

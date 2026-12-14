@@ -1,9 +1,9 @@
 // Bump CACHE whenever you deploy so iPhones drop the old app shell.
 // Clearing caches never touches localStorage, so your denim data is safe.
 const CACHE = 'denim-v43';
-// K5: on a weak connection, show the cached app after this long instead of waiting for the network to give up.
+// On a weak connection, show the cached app after this long instead of waiting for the network to give up.
 const NAV_TIMEOUT_MS = 3000;
-// N10: only the app page itself is stored as the offline copy.
+// Only the app page itself is stored as the offline copy.
 const isApp = url => { const p = new URL(url).pathname, s = new URL(self.registration.scope).pathname; return p === s || p === s + 'index.html'; };
 
 self.addEventListener('install', e => {
@@ -35,7 +35,7 @@ self.addEventListener('fetch', e => {
       try {
         const res = await Promise.race([net, new Promise(r => setTimeout(r, NAV_TIMEOUT_MS, null))]);
         if (res && res.ok) return res;
-        // K5: timeout, or a 404/5xx from the server: use the cached app if there is one.
+        // Timeout, or a 404/5xx from the server: use the cached app if there is one.
         const hit = await caches.match('./index.html');
         return hit || res || await net;
       } catch (err) {
