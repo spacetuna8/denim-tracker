@@ -632,9 +632,8 @@ function renderDetail() {
     </div>
     <h2 class="sec mt"><span class="l">Log another day</span></h2>
     <div class="logrow">
-      <input type="date" id="logDate" aria-label="Date to log" value="${t}" max="${t}">
-      <div class="btns"><button class="w" onclick="addLog('${j.id}','wears')">+ WEAR</button>
-      <button class="a" onclick="addLog('${j.id}','washes')">+ WASH</button></div>
+      <input type="date" id="logDate" aria-label="Date to log" value="${logDay(j)}" max="${t}" oninput="setLogDay('${j.id}',this.value)" onchange="setLogDay('${j.id}',this.value)">
+      <div class="btns">${logBtns(j, logDay(j))}</div>
     </div>
     <div class="links"><button onclick="removeLast('${j.id}','wears')">Remove last wear</button><button onclick="removeLast('${j.id}','washes')">Remove last wash</button></div>
     <div class="hr"></div>
@@ -897,16 +896,33 @@ function toggleToday(id, key) {
   haptic(); render();
   toast(`${key === 'wears' ? 'Wear' : 'Wash'} ${had ? 'removed' : 'logged'} · ${j.model}`, () => restore(snap));
 }
+// "Log another day": the buttons add the picked date, or remove it when it's already logged (with Undo).
+// The picked date is kept while you stay on the pair, so several days can be fixed in a row.
+let LOG_DAY = { id: null, d: null };
+const logDay = j => LOG_DAY.id === j.id && LOG_DAY.d && LOG_DAY.d <= today() ? LOG_DAY.d : today();
+function logBtns(j, d) {
+  const b = (key, cls, word) => { const has = j[key].includes(d);
+    return `<button class="${cls}" data-f="log-${key}" aria-label="${has ? 'Remove' : 'Add'} ${word.toLowerCase()} on ${d ? fmt(d) : 'the picked date'}" onclick="addLog('${j.id}','${key}')">${has ? '− ' : '+ '}${word}</button>`; };
+  return b('wears', 'w', 'WEAR') + b('washes', 'a', 'WASH');
+}
+function setLogDay(id, d) {
+  const j = findJ(id); if (!j) return;
+  LOG_DAY = { id, d: ISO_RE.test(d || '') ? d : null };
+  const el = document.querySelector('.logrow .btns'); if (!el) return;
+  const fk = document.activeElement?.dataset?.f; el.innerHTML = logBtns(j, d);
+  if (fk) el.querySelector(`[data-f="${fk}"]`)?.focus({ preventScroll: true });
+}
 function addLog(id, key) {
   const j = findJ(id); if (!j) return;
   const d = document.getElementById('logDate')?.value;
-  if (!d || !ISO_RE.test(d)) return toast('Pick a date first');
+  if (!d || !ISO_RE.test(d) || !realDate(d)) return toast('Pick a date first');
   if (d > today()) return toast("Can't log a future date");
-  if (j[key].includes(d)) return toast('Date already logged');
-  const snap = clone(j); j[key] = [...j[key], d].sort();
+  LOG_DAY = { id, d };
+  const had = j[key].includes(d), snap = clone(j), what = key === 'wears' ? 'Wear' : 'Wash';
+  j[key] = had ? j[key].filter(x => x !== d) : [...j[key], d].sort();
   if (!save()) return rollback(snap);
   haptic(); render();
-  toast(`${key === 'wears' ? 'Wear' : 'Wash'} added · ${fmt(d)}`, () => restore(snap));
+  toast(`${what} ${had ? 'removed' : 'added'} · ${fmt(d)}`, () => restore(snap));
 }
 async function removeLast(id, key) {
   const j = findJ(id); if (!j) return;
