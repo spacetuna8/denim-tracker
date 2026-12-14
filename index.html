@@ -53,7 +53,7 @@ h1[tabindex]:focus{outline:none}
 .seg button.on{background:var(--ink);color:var(--bg)}
 .bsel{position:relative;display:flex;align-items:center;gap:var(--s-sm);width:max(50%, calc(170rem / 17));max-width:100%;min-height:44px;margin-bottom:var(--s-md);padding:0 var(--s-md);border-radius:var(--r);border:1px solid var(--edge);background:var(--card)}
 .bsel span{font-size:var(--t-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--copper);flex:none}
-.bsel select{flex:1;min-width:0;height:100%;appearance:none;-webkit-appearance:none;background:none;border:0;color:var(--ink);font-family:var(--mono);font-size:var(--t-lg);padding-right:var(--s-2xl);outline:none}
+.bsel select{flex:1;min-width:0;height:100%;appearance:none;-webkit-appearance:none;background:none;border:0;color:var(--ink);font-family:var(--mono);font-size:max(16px, var(--t-lg));padding-right:var(--s-2xl);outline:none}
 .bsel:focus-within{outline:2px solid var(--copper);outline-offset:2px}
 .bsel i{position:absolute;right:14px;color:var(--copper);pointer-events:none;font-size:var(--t-lg)}
 .list{display:flex;flex-direction:column;gap:var(--s-md)}
@@ -120,7 +120,8 @@ h1[tabindex]:focus{outline:none}
 .photos .add i{font-size:var(--t-xl);color:var(--copper)}
 .photos .ph-item{width:76px;flex:none;display:flex;flex-direction:column;gap:var(--s-xs);font-size:var(--t-xs);text-align:left;color:var(--muted)}
 .photos .ph-item img{width:76px;height:96px;border-radius:var(--r);background:var(--fill);object-fit:cover;display:block}
-input[type=text],input[type=number],input[type=date]{width:100%;min-height:46px;background:var(--card);border:1px solid var(--edge);border-radius:var(--r);padding:0 var(--s-md);color:var(--ink);font-family:var(--mono);font-size:var(--t-lg);-webkit-appearance:none;appearance:none;color-scheme:dark}
+input[type=text],input[type=number],input[type=date]{width:100%;min-height:46px;background:var(--card);border:1px solid var(--edge);border-radius:var(--r);padding:0 var(--s-md);color:var(--ink);font-family:var(--mono);font-size:max(16px, var(--t-lg));-webkit-appearance:none;appearance:none;color-scheme:dark}
+/* Never below 16px: iOS zooms the page into smaller text fields (happens when iOS Text Size is below the default). */
 input::placeholder{color:var(--placeholder)}
 input[type=date]{min-height:46px;line-height:46px}
 input[type=date]::-webkit-date-and-time-value{text-align:left}
