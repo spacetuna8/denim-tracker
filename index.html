@@ -390,6 +390,35 @@ function photoURL(j, p) {
   if (hit) URL.revokeObjectURL(hit.url);
   try { const url = URL.createObjectURL(typeof src === 'string' ? dataURLToBlob(src) : src); URLS.set(k, { src, url }); return url; } catch (e) { return typeof src === 'string' ? src : ''; }
 }
+// Small copies for the Rack and the photo strip: a full 1440 px photo takes ~6 MB of memory once decoded, even in a 48 px box.
+// Missing thumbnails are made one at a time in the background; until then the box stays empty, then the image is filled in.
+const TQ = [], TPENDING = new Set(); let tBusy = false;
+function thumbURL(j, p) {
+  const k = pkey(j.id, p.date), tk = k + TSUF, t = PHOTOS.get(tk);
+  if (t) { const hit = URLS.get(tk); if (hit && hit.src === t) return hit.url; if (hit) URL.revokeObjectURL(hit.url); const url = URL.createObjectURL(t); URLS.set(tk, { src: t, url }); return url; }
+  // Without the photo store (or for small inline fallback photos) there is nothing to cache: show the photo itself.
+  if (!pdb || p.src || !PHOTOS.get(k)) return photoURL(j, p);
+  if (!TPENDING.has(k)) { TPENDING.add(k); TQ.push(k); runThumbs(); }
+  return '';
+}
+const thumbImg = (j, p, cls, extra = '') => { const u = thumbURL(j, p); return `<img${cls ? ` class="${cls}"` : ''} alt="" decoding="async" data-tk="${pkey(j.id, p.date)}"${u ? ` src="${u}"` : ''} ${extra}>`; };
+function fillThumbs(k, url) { document.querySelectorAll('img[data-tk="' + CSS.escape(k) + '"]').forEach(i => { i.src = url; }); }
+async function runThumbs() {
+  if (tBusy) return; tBusy = true;
+  try {
+    while (TQ.length) {
+      const k = TQ.shift(), src = PHOTOS.get(k), [id, date] = k.split('|'), j = findJ(id), p = j?.photos.find(x => x.date === date);
+      try {
+        if (!src || !j || !p) continue;
+        const t = await resizeImage(typeof src === 'string' ? dataURLToBlob(src) : src, 360, 0.8, true);
+        if (PHOTOS.get(k) !== src) continue; // replaced meanwhile: the next render asks again
+        await putPhotos([[k + TSUF, t]]); PHOTOS.set(k + TSUF, t);
+        fillThumbs(k, thumbURL(j, p));
+      } catch (e) { if (j && p) fillThumbs(k, photoURL(j, p)); } // can't make one: show the full photo, as before
+      finally { TPENDING.delete(k); }
+    }
+  } finally { tBusy = false; }
+}
 function openPDB() {
   return new Promise((res, rej) => {
     if (!('indexedDB' in window)) return rej(new Error('no indexedDB'));
@@ -415,8 +444,14 @@ async function ptx(mode, fn) {
     return tx(mode, fn);
   }
 }
-const putPhotos = entries => ptx('readwrite', s => entries.forEach(([k, v]) => s.put(v, k)));
-const delPhotos = keys => ptx('readwrite', s => keys.forEach(k => s.delete(k)));
+// Thumbnails live in the same store under "<pair id>|<date>|t". They are only a cache: never exported, rebuilt when missing.
+// Writing or deleting a photo also drops its thumbnail (same transaction), so a thumbnail never shows an older image.
+const TSUF = '|t', isThumb = k => String(k).endsWith(TSUF), baseKey = k => String(k).replace(/\|t$/, '');
+function forgetThumb(k) { const tk = k + TSUF, u = URLS.get(tk); PHOTOS.delete(tk); if (u) { URL.revokeObjectURL(u.url); URLS.delete(tk); } }
+const putPhotos = entries => ptx('readwrite', s => entries.forEach(([k, v]) => { s.put(v, k); if (!isThumb(k)) s.delete(k + TSUF); }))
+  .then(() => entries.forEach(([k]) => isThumb(k) || forgetThumb(k)));
+const delPhotos = keys => ptx('readwrite', s => keys.forEach(k => { s.delete(k); if (!isThumb(k)) s.delete(k + TSUF); }))
+  .then(() => keys.forEach(k => isThumb(k) || forgetThumb(k)));
 function loadAllPhotos() {
   return ptx('readonly', s => { const r = s.openCursor(); r.onsuccess = () => { const c = r.result; if (c) { PHOTOS.set(c.key, c.value); c.continue(); } }; });
 }
@@ -455,14 +490,14 @@ function gcPhotos() {
   const prot = protectedKeys(); if (!prot) return;
   const known = new Set(DB.jeans.map(j => j.id)), live = new Set(prot);
   DB.jeans.forEach(j => j.photos.forEach(p => live.add(pkey(j.id, p.date))));
-  const dead = [...PHOTOS.keys()].filter(k => !live.has(k) && known.has(String(k).split('|')[0]));
+  const dead = [...PHOTOS.keys()].filter(k => !live.has(baseKey(k)) && known.has(String(k).split('|')[0]));
   if (dead.length) delPhotos(dead).then(() => dead.forEach(k => PHOTOS.delete(k))).catch(() => {});
 }
 // D2: a deleted pair's images are removed once its Undo is no longer possible (unless the pair is back or the pre-import copy needs them).
 function dropPhotosOf(id) {
   if (!pdb || findJ(id)) return;
   const prot = protectedKeys(); if (!prot) return;
-  const ks = [...PHOTOS.keys()].filter(k => String(k).split('|')[0] === id && !prot.has(k));
+  const ks = [...PHOTOS.keys()].filter(k => String(k).split('|')[0] === id && !prot.has(baseKey(k)));
   if (ks.length) delPhotos(ks).then(() => ks.forEach(k => PHOTOS.delete(k))).catch(() => {});
 }
 
@@ -588,9 +623,9 @@ function renderRack() {
   else list.sort(byName);
   h += `<div style="margin:var(--s-xl) 0 var(--s-lg)">${seg('Sort pairs', [['alpha', 'A–Z'], ['mostworn', 'Most worn'], ['lastworn', 'Last worn']], sortMode, 'setSort')}</div><div class="list">`;
   h += list.map(j => {
-    const s = S[j.id], ph = j.photos.at(-1), phSrc = ph ? photoURL(j, ph) : '';
+    const s = S[j.id], ph = j.photos.at(-1), phImg = ph && PHOTOS_READY ? thumbImg(j, ph, 'thumb', 'loading="lazy"') : '';
     return `<article class="pair"><div class="open" ${openAttrs(j, s)}>
-      <div class="row">${phSrc ? `<img class="thumb" alt="" loading="lazy" decoding="async" src="${phSrc}">` : ph && !PHOTOS_READY ? '<div class="thumb" aria-hidden="true"></div>' : ''}
+      <div class="row">${phImg || (ph ? '<div class="thumb" aria-hidden="true"></div>' : '')}
         <div class="grow"><div class="brand">${esc(j.brand)}</div><div class="model">${esc(j.model)}</div>
           <div class="status"><span>${s.wornLabel}</span><span class="badge ${s.due ? 'due' : ''}">${s.due ? 'Wash due · ' + s.since : s.badge}</span></div></div>
         <div class="count"><div class="big">${s.total}</div><div class="lbl">WEARS</div></div></div>
@@ -628,7 +663,7 @@ function renderDetail() {
     <h2 class="sec mt"><span class="l">Fade photos</span><span class="r">${photos.length ? plural(photos.length, 'photo') : 'Track your fades'}</span></h2>
     <div class="photos">
       <button class="add" aria-label="Add a fade photo" onclick="document.getElementById('photoInput').click()"><i class="ph ph-camera" aria-hidden="true"></i>Add</button>
-      ${photos.map((p, i) => ({ p, i })).reverse().map(({ p, i }) => `<button class="ph-item" aria-label="Open photo from ${fmt(p.date)}, ${plural(wearsAt(p.date), 'wear')}" onclick="openViewer(${i})"><img alt="" loading="lazy" decoding="async" src="${photoURL(j, p)}"><span>${fmtShort(p.date)} · ${wearsAt(p.date)}</span></button>`).join('')}
+      ${photos.map((p, i) => ({ p, i })).reverse().map(({ p, i }) => `<button class="ph-item" aria-label="Open photo from ${fmt(p.date)}, ${plural(wearsAt(p.date), 'wear')}" onclick="openViewer(${i})">${thumbImg(j, p, '', 'loading="lazy"')}<span>${fmtShort(p.date)} · ${wearsAt(p.date)}</span></button>`).join('')}
     </div>
     <h2 class="sec mt"><span class="l">Log another day</span></h2>
     <div class="logrow">
