@@ -264,7 +264,7 @@ const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ID_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const IMG_RE = /^data:image\/[a-z0-9.+-]+(?:;[a-z0-9=.-]+)*;base64,[A-Za-z0-9+/]+=*$/i;
 const WASH_AT = 15;
-const DAY = 86400000, HISTORY_DAYS = 365, HAPTIC_MS = 30;
+const DAY = 86400000, HISTORY_DAYS = 365;
 
 let DB = { jeans: [] }, CUR = { view: 'col', id: null }, PREV = 'col', FS = { editId: null };
 const currency = 'CHF';
@@ -301,7 +301,6 @@ const num = n => (Number.isInteger(n) ? NUM_INT : NUM_DEC).format(n);
 const money = n => currency + ' ' + num(n);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-const haptic = () => { try { navigator.vibrate && navigator.vibrate(HAPTIC_MS); } catch (e) {} };
 const clone = j => JSON.parse(JSON.stringify(j));
 // Stored data and backups are either {jeans:[…]} or (oldest format) a bare array of pairs. null if neither.
 const pairsIn = d => Array.isArray(d) ? d : d && Array.isArray(d.jeans) ? d.jeans : null;
@@ -942,7 +941,7 @@ function toggleToday(id, key) {
   const snap = clone(j), t = today(), had = j[key].includes(t);
   j[key] = had ? j[key].filter(d => d !== t) : [...j[key], t].sort();
   if (!save()) return rollback(snap);
-  haptic(); render();
+  render();
   toast(`${key === 'wears' ? 'Wear' : 'Wash'} ${had ? 'removed' : 'logged'} · ${j.model}`, () => restore(snap));
 }
 // "Log another day": the buttons add the picked date, or remove it when it's already logged (with Undo).
@@ -971,7 +970,7 @@ function addLog(id, key) {
   const had = j[key].includes(d), snap = clone(j), what = key === 'wears' ? 'Wear' : 'Wash';
   j[key] = had ? j[key].filter(x => x !== d) : [...j[key], d].sort();
   if (!save()) return rollback(snap);
-  haptic(); render();
+  render();
   toast(`${what} ${had ? 'removed' : 'added'} · ${fmt(d)}`, () => restore(snap));
 }
 async function removeLast(id, key) {
