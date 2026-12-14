@@ -1,5 +1,17 @@
 # Changelog
 
+## denim-v44 — 2026-12-14
+
+Fixes
+- Photos of deleted pairs, or of pairs replaced by an import, no longer stay in storage for good. They are removed at launch, except while unreadable saved data is on the phone, and never if a kept copy of your data (pre-import or pre-update) still points to them.
+- If the saved data can't be read, the app now says so instead of showing an empty rack. Ledger › Data & backup can export the unreadable copy as a text file, or remove it.
+- Editing a pair asks before saving a purchase date that is after the first logged wear or wash.
+- Calendar › Year: month rows are 44 px tall, easier to tap.
+
+Other
+- `.gitignore` is active (it had been uploaded under the name `download`).
+- Code tidy-up with no change in behaviour: duplicate CSS and unused icon classes removed, ticket codes removed from comments, one helper for reading the pairs list, and the vibration call removed (iPhone Safari has no vibration API).
+
 ## denim-v43 — 2026-12-14
 
 Fixes

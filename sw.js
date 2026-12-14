@@ -1,6 +1,6 @@
 // Bump CACHE whenever you deploy so iPhones drop the old app shell.
 // Clearing caches never touches localStorage, so your denim data is safe.
-const CACHE = 'denim-v43';
+const CACHE = 'denim-v44';
 // On a weak connection, show the cached app after this long instead of waiting for the network to give up.
 const NAV_TIMEOUT_MS = 3000;
 // Only the app page itself is stored as the offline copy.
