@@ -899,7 +899,8 @@ function toggleToday(id, key) {
 // "Log another day": the buttons add the picked date, or remove it when it's already logged (with Undo).
 // The picked date is kept while you stay on the pair, so several days can be fixed in a row.
 let LOG_DAY = { id: null, d: null };
-const logDay = j => LOG_DAY.id === j.id && LOG_DAY.d && LOG_DAY.d <= today() ? LOG_DAY.d : today();
+// Starts at yesterday: today already has the big Wear/Wash buttons, and "forgot yesterday" is the common case.
+const logDay = j => LOG_DAY.id === j.id && LOG_DAY.d && LOG_DAY.d <= today() ? LOG_DAY.d : shift(today(), -1);
 function logBtns(j, d) {
   const b = (key, cls, word) => { const has = j[key].includes(d);
     return `<button class="${cls}" data-f="log-${key}" aria-label="${has ? 'Remove' : 'Add'} ${word.toLowerCase()} on ${d ? fmt(d) : 'the picked date'}" onclick="addLog('${j.id}','${key}')">${has ? '− ' : '+ '}${word}</button>`; };
