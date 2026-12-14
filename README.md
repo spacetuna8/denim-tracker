@@ -19,12 +19,22 @@ Home-screen apps on iOS keep their own storage, separate from Safari. Your data 
 ## Updating
 
 1. Change `index.html` and/or `sw.js`.
-2. Bump `CACHE` in `sw.js` (e.g. `denim-v41` → `denim-v42`) **and** `APP_VERSION` in `index.html` to the same value.
+2. Bump `CACHE` in `sw.js` (e.g. `denim-v42` → `denim-v43`) and add a CHANGELOG entry. That's the only version number:
+   the label in the app is read from the service worker's cache name.
 3. Push. GitHub Pages deploys within a minute or two.
 4. Open the app on the iPhone. It picks up the new version on launch and reloads itself once.
    Check **Ledger › Data & backup → Version** to confirm which version is running.
 
 The app's data is never touched by an update; only the cached app files are replaced.
+
+### Avoid overwriting newer code
+
+The v41 release was later overwritten by an upload made from an older copy of `index.html`, which silently undid two fixes.
+To prevent that:
+- Always start from the current file on GitHub (download it fresh, or `git pull`) before editing. Never upload an old local copy.
+- Prefer making changes on a branch and merging it into `main` on GitHub. The merge screen shows the diff, so lines that
+  would disappear are visible before they go live.
+- Before merging, check the diff for removed lines you didn't mean to remove.
 
 ## Backup and restore
 
