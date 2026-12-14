@@ -274,7 +274,7 @@ let sortMode = 'alpha', ovSort = 'alpha', ovBrand = '', BRANDS = [], photoIdx = 
 // Ledger › Calendar: calOff is months from the current month (≤ 0).
 let FOCUS_NEXT = null;
 let ovTab = 'pairs', calView = 'month', calOff = 0, calSel = null, calYear = new Date().getFullYear(), calFocus = null, calAll = false;
-let S = {}, scrollPos = {}, lastKey = null, UNDO = null, toastT = null, LOAD_OK = false;
+let S = {}, scrollPos = {}, lastKey = null, UNDO = null, toastT = null, LOAD_OK = false, UNREADABLE_NOW = false;
 // EXPIRE runs once the current toast's Undo is no longer possible. BUSY counts async writes an update reload must not cut off.
 let EXPIRE = null, BUSY = 0, APP_VER = '';
 
@@ -349,7 +349,7 @@ function load() {
   } catch (e) {}
   let data = null;
   try { data = JSON.parse(raw || '{"jeans":[]}'); LOAD_OK = raw !== null; }
-  catch (e) { try { localStorage.setItem(LS_UNREADABLE, raw); } catch (e2) {} } // keep it so the next save can't destroy it
+  catch (e) { UNREADABLE_NOW = true; try { localStorage.setItem(LS_UNREADABLE, raw); } catch (e2) {} } // keep it so the next save can't destroy it
   const arr = Array.isArray(data) ? data : data && Array.isArray(data.jeans) ? data.jeans : [];
   DB = { ...(data && !Array.isArray(data) ? data : {}), jeans: arr.map(p => normalize(p)).filter(Boolean) };
   const seen = new Set(); DB.jeans.forEach(j => { if (seen.has(j.id)) j.id = uid(); seen.add(j.id); });
@@ -722,6 +722,11 @@ function renderLedger() {
       <button onclick="exportCSV()"><i class="ph ph-table i" aria-hidden="true"></i>Export CSV<i class="ph ph-caret-right c" aria-hidden="true"></i></button>
       <button onclick="document.getElementById('importInput').click()"><i class="ph ph-upload-simple i" aria-hidden="true"></i>Import JSON<i class="ph ph-caret-right c" aria-hidden="true"></i></button>
     </div>
+    ${unreadableRaw() === null ? '' : `<p class="help cu" style="margin-top:var(--s-lg)">Saved data from an earlier launch couldn’t be read. It’s kept on this phone. Export it and keep the file: it can often be repaired.</p>
+    <div class="datalist">
+      <button onclick="exportUnreadable()"><i class="ph ph-download-simple i" aria-hidden="true"></i>Export unreadable data<i class="ph ph-caret-right c" aria-hidden="true"></i></button>
+      <button onclick="removeUnreadable()"><i class="ph ph-trash i" aria-hidden="true"></i>Remove unreadable copy<i class="ph ph-caret-right c" aria-hidden="true"></i></button>
+    </div>`}
     <p class="calnote">Version ${APP_VER ? esc(APP_VER) : 'not installed'}</p>`;
 }
 
@@ -1252,8 +1257,22 @@ function readVersion() {
   } catch (e) {}
 }
 
+// ── Unreadable saved data ──
+const unreadableRaw = () => { try { return localStorage.getItem(LS_UNREADABLE); } catch (e) { return null; } };
+function exportUnreadable() {
+  const raw = unreadableRaw(); if (raw === null) return;
+  deliver('denim-tracker-unreadable-' + today() + '.txt', raw, 'text/plain', () => toast('Unreadable data exported'));
+}
+async function removeUnreadable() {
+  if (!await showConfirm('Remove the unreadable copy from this phone? Export it first if you might want it repaired.', 'Remove')) return;
+  try { localStorage.removeItem(LS_UNREADABLE); } catch (e) {}
+  render(); toast('Removed');
+}
+
 async function init() {
   load(); go('col'); readVersion();
+  // Without this, unreadable data just looks like an empty rack.
+  if (UNREADABLE_NOW) toast('Saved data couldn’t be read · see Ledger › Data & backup', null, 8000);
   // Ask for protected storage first, also when the photo store can't be opened.
   checkStorage();
   try { pdb = await openPDB(); await loadAllPhotos(); } catch (e) { pdb = null; PHOTOS_READY = true; render(); backupNag(); return; }
