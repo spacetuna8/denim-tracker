@@ -673,6 +673,7 @@ function renderLedger() {
     </div>`; }).join('')}
     <h2 class="sec mt"><span class="l">Data &amp; backup</span></h2>
     <p class="help">Export and save to iCloud Drive or Google Drive. Import anytime to restore.</p>
+    <p class="help"><span class="${lastBackup() && daysSince(lastBackup()) <= BACKUP_DUE_DAYS ? '' : 'cu'}">${backupLabel()}</span>${PERSISTED === null ? '' : PERSISTED ? '<br>Storage: protected · iOS won’t clear it on its own' : '<br>Storage: not protected · iOS may clear it when the phone is low on space'}</p>
     <div class="datalist">
       <button onclick="exportJSON()"><i class="ph ph-download-simple i" aria-hidden="true"></i>Export JSON<i class="ph ph-caret-right c" aria-hidden="true"></i></button>
       <button onclick="exportCSV()"><i class="ph ph-table i" aria-hidden="true"></i>Export CSV<i class="ph ph-caret-right c" aria-hidden="true"></i></button>
@@ -1041,16 +1042,46 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 // iPhone home-screen apps can't save blob downloads reliably; use the share sheet (Save to Files) when available.
-async function deliver(name, text, type, done = '') {
+// onDone runs once the file was handed over (also after the extra SAVE tap below), never when the share sheet is cancelled.
+async function deliver(name, text, type, onDone = null) {
+  let shared = false;
   try {
     const file = new File([text], name, { type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return true; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); shared = true; }
   } catch (e) {
     if (e && e.name === 'AbortError') return false;
     // Preparing photos can outlast the tap that started the export; iOS then needs one more tap to open the share sheet.
-    if (e && e.name === 'NotAllowedError') { toast('Backup ready', () => deliver(name, text, type, done).then(ok => ok && done && toast(done)), 10000, 'SAVE'); return false; }
+    if (e && e.name === 'NotAllowedError') { toast('Backup ready', () => deliver(name, text, type, onDone), 10000, 'SAVE'); return false; }
   }
-  download(name, text, type); return true;
+  if (!shared) download(name, text, type);
+  if (onDone) onDone();
+  return true;
+}
+// ── Backup reminder ──
+// Only settings keys are added; the pair data is untouched.
+const LS_LAST_BACKUP = 'dt_last_backup', LS_BACKUP_NAG = 'dt_backup_nag', BACKUP_DUE_DAYS = 14, NAG_EVERY_DAYS = 7;
+let PERSISTED = null; // true: iOS won't clear this app's storage on its own · false: it may, when the phone runs low on space · null: unknown
+const lastBackup = () => { try { const v = localStorage.getItem(LS_LAST_BACKUP); return v && ISO_RE.test(v) ? v : null; } catch (e) { return null; } };
+function backupLabel() {
+  const d = lastBackup(), n = daysSince(d);
+  return d === null ? 'Last backup: none from this app yet' : 'Last backup: ' + (n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago');
+}
+// At most once a week, once the last backup is older than 14 days, and never over another message (it would end that message's Undo).
+function backupNag() {
+  if (!DB.jeans.length || document.getElementById('toast').classList.contains('show')) return;
+  const n = daysSince(lastBackup()), nag = (() => { try { return localStorage.getItem(LS_BACKUP_NAG); } catch (e) { return null; } })();
+  if (n !== null && n <= BACKUP_DUE_DAYS) return;
+  if (nag && ISO_RE.test(nag) && daysSince(nag) < NAG_EVERY_DAYS) return;
+  setPref(LS_BACKUP_NAG, today());
+  toast(n === null ? 'No backup yet · save one to Files' : `Last backup ${n} days ago`, () => exportJSON(), 8000, 'BACK UP');
+}
+async function checkStorage() {
+  try {
+    if (!navigator.storage || !navigator.storage.persisted) return;
+    if (!await navigator.storage.persisted() && navigator.storage.persist) await navigator.storage.persist();
+    PERSISTED = await navigator.storage.persisted();
+    if (CUR.view === 'ov') render();
+  } catch (e) {}
 }
 // Backups always embed the images, so they restore on any device.
 // K4: same JSON as before ({...DB, jeans:[{...pair, photos:[{date,src}]}]}, now without indentation), built one photo at a time
@@ -1080,7 +1111,9 @@ async function exportJSON() {
   BUSY++; // K7
   try {
     const msg = missing ? `JSON exported · ${plural(missing, 'photo')} without image` : 'JSON exported';
-    if (await deliver('denim-tracker-backup-' + today() + '.json', await exportBlob(), 'application/json', msg)) toast(msg, null, missing ? 3600 : 1800);
+    await deliver('denim-tracker-backup-' + today() + '.json', await exportBlob(), 'application/json', () => {
+      setPref(LS_LAST_BACKUP, today()); toast(msg, null, missing ? 3600 : 1800); if (CUR.view === 'ov') render();
+    });
   } finally { BUSY--; }
 }
 function exportCSV() {
@@ -1092,7 +1125,7 @@ function exportCSV() {
     if (!ev.length) rows.push([j.brand, j.model, j.purchaseDate, j.price, currency, '', '']);
     ev.forEach(([e, d]) => rows.push([j.brand, j.model, j.purchaseDate, j.price, currency, e, d]));
   });
-  deliver('denim-tracker-' + today() + '.csv', '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv').then(ok => ok && toast('CSV exported'));
+  deliver('denim-tracker-' + today() + '.csv', '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv', () => toast('CSV exported'));
 }
 function handleImport(input) {
   const file = input.files[0]; input.value = ''; if (!file) return;
@@ -1152,13 +1185,16 @@ function readVersion() {
 
 async function init() {
   load(); go('col'); readVersion();
-  try { pdb = await openPDB(); await loadAllPhotos(); } catch (e) { pdb = null; PHOTOS_READY = true; render(); return; }
+  // Ask for protected storage first, also when the photo store can't be opened.
+  checkStorage();
+  try { pdb = await openPDB(); await loadAllPhotos(); } catch (e) { pdb = null; PHOTOS_READY = true; render(); backupNag(); return; }
   try { await upgradeStoredPhotos(); } catch (e) {}
   // Migration failures leave photos inline (still visible); the store stays usable.
   // Cleanup only runs when the saved data was read successfully, so a failed read can never delete photos.
   try { await migratePhotos(); if (LOAD_OK && DB.jeans.length) gcPhotos(); } catch (e) {}
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   PHOTOS_READY = true; render();
+  // After the photos are loaded, so the BACK UP button can export straight away.
+  backupNag();
 }
 init();
 </script>
