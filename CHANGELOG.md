@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+Fixes
+- Service worker: on update it now deletes only its own old caches (`denim-…`). Before, it also deleted GymTracker's offline copy, which shares cache storage on spacetuna8.github.io, so GymTracker could fail to open without signal.
+
 ## denim-v41 — 2026-11-17
 
 Fixes
