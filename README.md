@@ -19,7 +19,8 @@ Home-screen apps on iOS keep their own storage, separate from Safari. Your data 
 ## Updating
 
 1. Change `index.html` and/or `sw.js`.
-2. Bump `CACHE` in `sw.js` (e.g. `denim-v41` → `denim-v42`) **and** `APP_VERSION` in `index.html` to the same value.
+2. Bump `CACHE` in `sw.js` (e.g. `denim-v42` → `denim-v43`) and add a CHANGELOG entry. That's the only version number:
+   the label in the app is read from the service worker's cache name.
 3. Push. GitHub Pages deploys within a minute or two.
 4. Open the app on the iPhone. It picks up the new version on launch and reloads itself once.
    Check **Ledger › Data & backup → Version** to confirm which version is running.
