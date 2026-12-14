@@ -622,14 +622,19 @@ function washBtn(j, s) {
 }
 const openAttrs = (j, s) => `role="button" tabindex="0" aria-label="Open ${esc(j.brand + ' ' + j.model)}, ${isActive(j) ? '' : STATUS_NAME[j.status] + ', '}${plural(s.total, 'wear')}" onclick="go('detail','${j.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();go('detail','${j.id}')}"`;
 
+// The Rack holds the pairs you're wearing. Retired and sold pairs are in the Ledger.
 function renderRack() {
-  const n = DB.jeans.length, totalW = DB.jeans.reduce((a, j) => a + j.wears.length, 0);
-  let h = `<div class="headrow"><div><div class="eyebrow">${plural(n, 'pair')} · ${plural(totalW, 'wear')}</div><h1 class="h1" tabindex="-1">The Rack</h1></div>
+  const n = DB.jeans.length, act = DB.jeans.filter(isActive), off = n - act.length, totalW = act.reduce((a, j) => a + j.wears.length, 0);
+  const offLink = off ? `<button class="more" onclick="go('ov')">${off} retired or sold · see Ledger</button>` : '';
+  let h = `<div class="headrow"><div><div class="eyebrow">${plural(act.length, 'pair')} · ${plural(totalW, 'wear')}</div><h1 class="h1" tabindex="-1">The Rack</h1></div>
     <button class="iconbtn" aria-label="Add a pair" onclick="openForm(null)"><i class="ph ph-plus" aria-hidden="true"></i></button></div>`;
   if (!n) return h + `<div class="empty"><i class="ph ph-coat-hanger" aria-hidden="true" style="font-size:var(--t-3xl);color:var(--copper)"></i>
     <h2>Nothing on the rack yet</h2><p>Add your first pair to start logging wears and washes.</p>
     <div class="stack"><button class="primary" onclick="openForm(null)">Add a pair</button><button class="ghost" onclick="document.getElementById('importInput').click()">Import JSON backup</button></div></div>`;
-  const list = [...DB.jeans];
+  if (!act.length) return h + `<div class="empty"><i class="ph ph-coat-hanger" aria-hidden="true" style="font-size:var(--t-3xl);color:var(--copper)"></i>
+    <h2>No pairs in rotation</h2><p>All your pairs are retired or sold. Add a pair, or open one in the Ledger and edit its status.</p>
+    <div class="stack"><button class="primary" onclick="openForm(null)">Add a pair</button><button class="ghost" onclick="go('ov')">Open the Ledger</button></div></div>`;
+  const list = [...act];
   if (sortMode === 'mostworn') list.sort((a, b) => b.wears.length - a.wears.length || byName(a, b));
   else if (sortMode === 'lastworn') list.sort((a, b) => (S[b.id].lastWear || '').localeCompare(S[a.id].lastWear || '') || byName(a, b));
   else list.sort(byName);
@@ -645,7 +650,7 @@ function renderRack() {
       <div class="striplbl" aria-hidden="true"><span>2 wks ago</span><span class="cu">Today</span></div>
     </div><div class="acts">${wearBtn(j, s)}${washBtn(j, s)}</div></article>`;
   }).join('');
-  return h + `</div><div class="legend" aria-hidden="true"><span><b style="background:var(--ink)"></b>Worn</span><span><b style="box-shadow:inset 0 -3px 0 var(--red),inset 0 0 0 1px var(--grid)"></b>Washed</span><span><b style="box-shadow:0 0 0 1.5px var(--copper)"></b>Today</span></div>`;
+  return h + `</div>${offLink}<div class="legend" aria-hidden="true"><span><b style="background:var(--ink)"></b>Worn</span><span><b style="box-shadow:inset 0 -3px 0 var(--red),inset 0 0 0 1px var(--grid)"></b>Washed</span><span><b style="box-shadow:0 0 0 1.5px var(--copper)"></b>Today</span></div>`;
 }
 
 function renderDetail() {
