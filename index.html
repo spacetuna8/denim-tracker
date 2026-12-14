@@ -1019,6 +1019,11 @@ async function saveForm() {
 
   if (FS.editId) {
     const j = findJ(FS.editId); if (!j) return go('col');
+    // A purchase date after the first logged day is probably a typo, but it's allowed: only asked when the date changes.
+    const first = [j.wears[0], j.washes[0]].filter(Boolean).sort()[0];
+    if (date && first && date > first && date !== j.purchaseDate
+      && !await showConfirm(`The purchase date (${fmt(date)}) is after the first logged day (${fmt(first)}). Save anyway?`, 'Save')) return document.getElementById('fDate')?.focus();
+    if (!findJ(FS.editId)) return go('col');
     const snap = clone(j);
     // Editing never touches wear or wash dates.
     Object.assign(j, { brand, model, purchaseDate: date || '', price: price || null });
