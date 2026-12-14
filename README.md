@@ -27,6 +27,15 @@ Home-screen apps on iOS keep their own storage, separate from Safari. Your data 
 
 The app's data is never touched by an update; only the cached app files are replaced.
 
+### Avoid overwriting newer code
+
+The v41 release was later overwritten by an upload made from an older copy of `index.html`, which silently undid two fixes.
+To prevent that:
+- Always start from the current file on GitHub (download it fresh, or `git pull`) before editing. Never upload an old local copy.
+- Prefer making changes on a branch and merging it into `main` on GitHub. The merge screen shows the diff, so lines that
+  would disappear are visible before they go live.
+- Before merging, check the diff for removed lines you didn't mean to remove.
+
 ## Backup and restore
 
 - **Backup:** Ledger › Data & backup → **Export JSON** → Save to Files (iCloud Drive). The file contains every pair, every wear and wash date, the calendar colours and all fade photos (embedded). With many photos the file gets large (about 0.4 MB per photo).
