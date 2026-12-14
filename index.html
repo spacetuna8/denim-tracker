@@ -811,7 +811,7 @@ function renderForm() {
       ${f('fBrand', 'Brand', 'text', 'e.g. Oni Denim', j?.brand || '', 'autocomplete="off" autocapitalize="words" maxlength="60" enterkeyhint="next" onkeydown="if(event.key===\'Enter\'){event.preventDefault();document.getElementById(\'fModel\').focus()}"')}
       ${f('fModel', 'Model', 'text', 'e.g. Secret Denim 517', j?.model || '', 'autocomplete="off" autocapitalize="words" maxlength="80" enterkeyhint="next" onkeydown="if(event.key===\'Enter\'){event.preventDefault();document.getElementById(\'fPrice\').focus()}"')}
       ${f('fDate', 'Purchase date', 'date', '', j?.purchaseDate || '', `max="${t}"`)}
-      ${f('fPrice', `Price (${currency})`, 'text', 'e.g. 320,50', j?.price ? String(j.price).replace('.', ',') : '', 'inputmode="decimal" autocomplete="off" maxlength="12" enterkeyhint="done"')}
+      ${f('fPrice', `Price (${currency})`, 'text', 'e.g. 320,50', j?.price ? String(j.price).replace('.', ',') : '', 'inputmode="decimal" autocomplete="off" maxlength="16" enterkeyhint="done"')}
     </div>
     ${lookPicker(j)}
     ${j ? '' : `<h2 class="sec mt"><span class="l">Backfill history · optional</span></h2>
@@ -933,6 +933,14 @@ function genDates(count, from, to) {
   return Array.from({ length: n }, (_, i) => shift(from, Math.round(i * (span - 1) / (n - 1))));
 }
 
+// K2: Swiss input: "320,50", "320.50", "1'200", "1’200.50", "CHF 320", "320 CHF", "320.–". Blank → null (no price).
+// Anything else → NaN, so the form refuses to save and an existing price is never cleared by a typo.
+function parsePrice(raw) {
+  raw = String(raw ?? '').trim();
+  if (raw === '') return null;
+  const s = raw.replace(/^CHF/i, '').replace(/CHF$/i, '').trim().replace(/[.,]\s*[-–—]$/, '').replace(/[\s'’]/g, '');
+  return /^\d+(?:[.,]\d+)?$/.test(s) ? Number(s.replace(',', '.')) : NaN;
+}
 async function saveForm() {
   const t = today(), val = id => document.getElementById(id)?.value ?? '';
   const brand = val('fBrand').trim(), model = val('fModel').trim(), date = val('fDate'), priceRaw = String(val('fPrice')).trim();
@@ -940,7 +948,7 @@ async function saveForm() {
   if (date && !ISO_RE.test(date)) return toast('Purchase date is invalid');
   if (date && date > t) return toast("Purchase date can't be in the future");
   // K2: accept the Swiss comma ("320,50") as well as "320.50" and "1'250". Anything else stops the save; an existing price is never cleared by it.
-  const pv = priceRaw.replace(/[\s'’]/g, ''), price = priceRaw === '' ? null : /^\d+(?:[.,]\d+)?$/.test(pv) ? Number(pv.replace(',', '.')) : NaN;
+  const price = parsePrice(priceRaw);
   if (Number.isNaN(price)) { document.getElementById('fPrice')?.focus(); return toast('Price not recognised · use e.g. 320,50'); }
   const int = id => { const v = String(val(id)).trim(); if (v === '') return null; const n = parseInt(v, 10); return Number.isFinite(n) ? n : NaN; };
 
