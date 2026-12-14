@@ -1,5 +1,13 @@
 # Changelog
 
+## denim-v42 — 2026-12-14
+
+Fixes
+- Adding a photo after the app sat in the background works again. The reconnect from v41 had been lost in a later upload, so it failed with "Photo storage is full". That message now only appears when storage really is full.
+
+Added
+- Backup reminder: Ledger › Data & backup shows when you last exported a JSON backup and whether iOS has protected the app's storage. If the last backup is more than 14 days old, a reminder with a BACK UP button appears at launch (at most once a week).
+
 ## denim-v41 — 2026-11-17
 
 Fixes
