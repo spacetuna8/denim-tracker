@@ -303,6 +303,8 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const haptic = () => { try { navigator.vibrate && navigator.vibrate(HAPTIC_MS); } catch (e) {} };
 const clone = j => JSON.parse(JSON.stringify(j));
+// Stored data and backups are either {jeans:[…]} or (oldest format) a bare array of pairs. null if neither.
+const pairsIn = d => Array.isArray(d) ? d : d && Array.isArray(d.jeans) ? d.jeans : null;
 
 // ── Storage ──
 // Lenient: never drops a pair from existing data; only normalises shape.
@@ -348,7 +350,7 @@ function load() {
   let data = null;
   try { data = JSON.parse(raw || '{"jeans":[]}'); LOAD_OK = raw !== null; }
   catch (e) { UNREADABLE_NOW = true; try { localStorage.setItem(LS_UNREADABLE, raw); } catch (e2) {} } // keep it so the next save can't destroy it
-  const arr = Array.isArray(data) ? data : data && Array.isArray(data.jeans) ? data.jeans : [];
+  const arr = pairsIn(data) || [];
   DB = { ...(data && !Array.isArray(data) ? data : {}), jeans: arr.map(p => normalize(p)).filter(Boolean) };
   const seen = new Set(); DB.jeans.forEach(j => { if (seen.has(j.id)) j.id = uid(); seen.add(j.id); });
   if (ensureColors() && LOAD_OK) save();
@@ -481,7 +483,7 @@ function protectedKeys() {
   const s = new Set();
   try {
     [LS_BEFORE_IMPORT, LS_BACKUP].forEach(key => {
-      const d = JSON.parse(localStorage.getItem(key) || 'null'), arr = Array.isArray(d) ? d : d && Array.isArray(d.jeans) ? d.jeans : [];
+      const d = JSON.parse(localStorage.getItem(key) || 'null'), arr = pairsIn(d) || [];
       arr.forEach(j => j && Array.isArray(j.photos) && j.photos.forEach(p => p && s.add(pkey(j.id, p.date))));
     });
   } catch (e) { return null; }
@@ -1203,7 +1205,7 @@ function handleImport(input) {
   const file = input.files[0]; input.value = ''; if (!file) return;
   file.text().then(async txt => { BUSY++; try { // An update reload waits until the import is finished
     let data; try { data = JSON.parse(txt); } catch (e) { return toast('Not a valid JSON file'); }
-    const arr = Array.isArray(data) ? data : data && Array.isArray(data.jeans) ? data.jeans : null;
+    const arr = pairsIn(data);
     if (!arr) return toast('No pairs found in file');
     // Strict checks for imports only; everything skipped is counted and reported.
     const rep = { pairs: 0, dates: 0, photos: 0, dupes: 0 }, jeans = arr.map(p => normalize(p, rep)).filter(Boolean);
